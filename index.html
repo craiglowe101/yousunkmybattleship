@@ -110,6 +110,20 @@
             transform: scale(1.05);
         }
 
+        .ship-button svg, .ship-name svg {
+            width: 1.6em;
+            vertical-align: middle;
+            margin-right: 4px;
+        }
+        .cell svg {
+            position: absolute;
+            width: 100%;
+            pointer-events: none;
+        }
+        .cell.hit svg { opacity: .45; }
+        .cell.hit::after { position: relative; }
+        .cell.ship:has(svg) { background: #20304e; }
+
         .cell.ship {
             background: #3b82f6;
             border-color: #2563eb;
@@ -540,8 +554,9 @@
 
         <div id="setupPhase">
             <div class="placement-panel">
-                <h3>Place Your Ships</h3>
-                <p style="margin-bottom: 15px; color: #a0a0a0;">Click on your board to place ships. Click again to rotate.</p>
+                <h3>Place Your Fleet</h3>
+                <label><input type="checkbox" id="cats"> 🐾 Cat mode</label>
+                <p style="margin-bottom: 15px; color: #a0a0a0;">Choose a piece, use Rotate to turn it, then click your board.</p>
                 <div class="ship-selector" id="shipSelector"></div>
                 <div class="orientation-toggle">
                     <button class="button button-secondary" id="rotateBtn">Rotate (Horizontal)</button>
@@ -567,11 +582,11 @@
         <div id="gamePhase" class="hidden">
             <div class="ship-status">
                 <div class="ship-status-section">
-                    <div class="ship-status-title">Your Ships</div>
+                    <div class="ship-status-title">Your Fleet</div>
                     <div class="ship-status-list" id="playerShipStatus"></div>
                 </div>
                 <div class="ship-status-section">
-                    <div class="ship-status-title">AI Ships</div>
+                    <div class="ship-status-title">AI Fleet</div>
                     <div class="ship-status-list" id="aiShipStatus"></div>
                 </div>
             </div>
@@ -616,6 +631,42 @@
         // Game State
         let playerBoard = [];
         let aiBoard = [];
+        const catMode = document.getElementById('cats');
+        const cats = [
+            ['Ginger', '#ff993e'], ['Bluebell', '#74cdff'], ['Mochi', '#ff94bd'],
+            ['Mint', '#67e4aa'], ['Pip', '#c7a2ff']
+        ];
+
+        function fleetName(name) {
+            return catMode.checked ? cats[SHIPS.findIndex(ship => ship.name === name)][0] : name;
+        }
+
+        function labelPiece(element, ship) {
+            element.textContent = `${fleetName(ship.name)} (${ship.size})`;
+            if (catMode.checked) {
+                const icon = document.createElement('span');
+                icon.innerHTML = catSegment(ship.name, 0, true);
+                element.prepend(icon);
+            }
+        }
+
+        function catSegment(name, index, horizontal) {
+            const type = SHIPS.findIndex(ship => ship.name === name);
+            const color = cats[type][1];
+            const head = `<path d="M5 20V4L15 10Q20 8 25 10L35 4V20Q39 35 20 35T5 20"/>
+                <g fill="#201831"><circle cx="13" cy="20" r="2"/><circle cx="27" cy="20" r="2"/>
+                <path d="M17 24h6l-3 3z"/></g>
+                <path d="M9 25L1 23M9 28L1 30M31 25L39 23M31 28L39 30" stroke="#201831"/>`;
+            const tail = `<path d="M-2 22H14Q32 22 30 9" fill="none" stroke="${color}" stroke-width="8" stroke-linecap="round"/>
+                <rect x="-10" y="11" width="30" height="22" rx="11"/>`;
+            const body = `<path d="M-2 11H42V33H-2Z"/>
+                <path d="M8 11l5 11 5-11M23 11l5 8 5-8" fill="#201831" opacity=".25"/>`;
+            return `<svg aria-hidden="true" viewBox="0 0 40 40" fill="${color}">
+                <g transform="rotate(${horizontal ? 0 : 90} 20 20)">
+                ${index === 0 ? head : index === SHIPS[type].size - 1 ? tail : body}
+                </g></svg>`;
+        }
+
         let playerShips = [];
         let aiShips = [];
         let selectedShip = null;
@@ -734,7 +785,7 @@
 
                 const nameSpan = document.createElement('span');
                 nameSpan.className = 'ship-name';
-                nameSpan.textContent = `${ship.name} (${ship.size})`;
+                labelPiece(nameSpan, ship);
 
                 const statusSpan = document.createElement('span');
                 statusSpan.className = `ship-status-indicator ${status}`;
@@ -788,6 +839,12 @@
             renderShipSelector();
             renderBoard('playerBoard', playerBoard, true);
             setupEventListeners();
+            catMode.addEventListener('change', () => {
+                document.querySelector('h1').textContent = catMode.checked ? '🐾 Battle Cats 🐾' : '⚓ Battleship ⚓';
+                renderShipSelector();
+                renderBoard('playerBoard', playerBoard, true);
+                showMessage('', 'info');
+            });
         }
 
         function createEmptyBoards() {
@@ -808,7 +865,7 @@
             playerShips.forEach((ship, index) => {
                 const btn = document.createElement('button');
                 btn.className = 'ship-button';
-                btn.textContent = `${ship.name} (${ship.size})`;
+                labelPiece(btn, ship);
                 btn.dataset.index = index;
                 
                 if (ship.placed) {
@@ -826,7 +883,7 @@
             if (playerShips[index].placed) return;
             selectedShip = index;
             renderShipSelector();
-            showMessage(`Selected ${playerShips[index].name}. Click on your board to place it.`, 'info');
+            showMessage(`Selected ${fleetName(playerShips[index].name)}. Click on your board to place it.`, 'info');
         }
 
         function renderBoard(boardId, board, isSetup = false, showShips = true) {
@@ -847,6 +904,11 @@
                     if (board[row][col]) {
                         if (board[row][col].ship && showShips) {
                             cell.classList.add('ship');
+                        }
+                        const piece = board[row][col];
+                        if (catMode.checked && piece.ship && (showShips || piece.sunk)) {
+                            cell.innerHTML = catSegment(piece.ship, piece.index, piece.horizontal);
+                            cell.title = fleetName(piece.ship);
                         }
                         if (board[row][col].hit) {
                             cell.classList.add('hit');
@@ -896,7 +958,7 @@
                     document.getElementById('startGameBtn').disabled = false;
                     showMessage('All ships placed! Click "Start Game" to begin.', 'success');
                 } else {
-                    showMessage(`${ship.name} placed! Select next ship.`, 'success');
+                    showMessage(`${fleetName(ship.name)} placed! Select next ship.`, 'success');
                 }
             } else {
                 showMessage('Cannot place ship here. Try another position.', 'error');
@@ -952,8 +1014,8 @@
 
         function placeShip(board, row, col, size, horizontal, name) {
             const cells = getShipCells(row, col, size, horizontal);
-            cells.forEach(([r, c]) => {
-                board[r][c] = { ship: name, hit: false };
+            cells.forEach(([r, c], index) => {
+                board[r][c] = { ship: name, hit: false, index, horizontal };
             });
         }
 
@@ -974,8 +1036,8 @@
                     }
                 }
                 if (!placed) {
-                    console.error(`Failed to place ${ship.name} after ${maxAttempts} attempts`);
-                    showMessage(`Error: Could not place ${ship.name}. Try again.`, 'error');
+                    console.error(`Failed to place ${fleetName(ship.name)} after ${maxAttempts} attempts`);
+                    showMessage(`Error: Could not place ${fleetName(ship.name)}. Try again.`, 'error');
                 }
             });
         }
@@ -1105,7 +1167,7 @@
                 const { hitCount, sunkNames } = processBombAttack(aiBoard, aiShips, row, col, null);
                 playerHits += hitCount;
                 if (sunkNames.length > 0) {
-                    showMessage(`💣 BOMB! You sank the AI's ${sunkNames.join(' & ')}!`, 'success');
+                    showMessage(`💣 BOMB! You sank the AI's ${sunkNames.map(fleetName).join(' & ')}!`, 'success');
                     playSinkSound();
                 } else if (hitCount > 0) {
                     showMessage('💣 BOMB! Multiple hits!', 'success');
@@ -1122,9 +1184,9 @@
                 const result = attack(aiBoard, row, col, aiShips);
                 if (result.hit) {
                     playerHits++;
-                    showMessage(`Hit! You hit the AI's ${result.ship}!`, 'success');
+                    showMessage(`Hit! You hit the AI's ${fleetName(result.ship)}!`, 'success');
                     if (result.sunk) {
-                        showMessage(`You sank the AI's ${result.ship}!`, 'success');
+                        showMessage(`You sank the AI's ${fleetName(result.ship)}!`, 'success');
                         playSinkSound();
                     }
                 } else {
@@ -1231,7 +1293,7 @@
                 const { hitCount, sunkNames } = processBombAttack(playerBoard, playerShips, row, col, aiVisitedCells);
                 aiHits += hitCount;
                 if (sunkNames.length > 0) {
-                    showMessage(`💣 AI BOMB! Sank your ${sunkNames.join(' & ')}!`, 'error');
+                    showMessage(`💣 AI BOMB! Sank your ${sunkNames.map(fleetName).join(' & ')}!`, 'error');
                     playSinkSound();
                     aiHuntMode = false;
                     aiPotentialTargets = [];
@@ -1249,7 +1311,7 @@
             
             if (result.hit) {
                 aiHits++;
-                showMessage(`AI hit your ${result.ship}!`, 'error');
+                showMessage(`AI hit your ${fleetName(result.ship)}!`, 'error');
                 aiHuntMode = true;
                 aiLastHit = { row, col };
                 const adjacent = [
@@ -1264,7 +1326,7 @@
                     }
                 });
                 if (result.sunk) {
-                    showMessage(`AI sank your ${result.ship}!`, 'error');
+                    showMessage(`AI sank your ${fleetName(result.ship)}!`, 'error');
                     playSinkSound();
                     aiHuntMode = false;
                     aiPotentialTargets = [];
